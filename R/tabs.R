@@ -199,6 +199,15 @@ yrsumm <- purrr::map(yrs, function(yr) {
 }) |>
   dplyr::bind_rows()
 
+# per-year group counts, saved separately so the manuscript's inline
+# Results text (nassess, avecnt, mincnt, maxcnt) matches the "Number of
+# groups" row of trainsumtab exactly
+yrgrpcnts <- yrsumm |>
+  dplyr::filter(type == 'groups') |>
+  dplyr::transmute(yr, n_groups = as.integer(val))
+
+save(yrgrpcnts, file = here('data/yrgrpcnts.RData'), compress = 'xz')
+
 # macroalgae species codes share these prefixes (same convention used in
 # the scoring repo's docs, see 'non' in docs/scoring.qmd), anything else is
 # SAV -- SAV listed first, each block alphabetical within itself
