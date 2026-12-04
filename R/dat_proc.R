@@ -442,7 +442,7 @@ calsens <- purrr::map(c(2, 3, 4, 5, 6), function(n_cal_yrs) {
     dplyr::left_join(cal_lkp, by = 'metric') |>
     dplyr::mutate(
       ratio     = sd_avediff / mean_sd,
-      floor_adj = as.integer(pmax(50, 50 + (1 - ratio) * 50)),
+      floor_adj = as.integer(round(pmax(50, 50 + (1 - ratio) * 50))),
       metric    = factor(metric, levels = spvars),
       n_cal_yrs = n_cal_yrs
     )

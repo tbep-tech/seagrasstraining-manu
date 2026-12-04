@@ -250,3 +250,65 @@ p3 <- wrap_plots(scrplts, ncol = 3) / wrap_plots(devplts, ncol = 3)
 png(here('figs/scoredevtime.png'), width = 10, height = 6.5, units = 'in', res = 300)
 print(p3)
 dev.off()
+
+# score floor / rescaling demonstration figure ------------------------------
+# same example year/group as Figure 6 of the report repo's docs/scoring.qmd
+# (2025, group "C"), highlighted here with connecting drop-lines and a
+# label box so the mechanism reads concretely for one focal group rather
+# than as an abstract scatter
+
+load(file = here('data/trndat.rda'))
+scr_metric <- c(Abundance = 'abs', `Blade Length` = 'abs', `Short Shoot Density` = 'pct')
+metvars <- c('Abundance', 'Blade Length', 'Short Shoot Density')
+cal <- calibrate_scr_fun(trndat, metric = scr_metric)
+
+floor_yr <- 2025
+floor_tv <- truvar_fun(trndat, floor_yr)
+
+ex_grpact <- trndat |>
+  dplyr::filter(yr == floor_yr, grp == 'C') |>
+  dplyr::pull(grpact) |>
+  unique()
+
+floor_raw <- allgrpscr_fun(trndat, floor_yr, floor_tv, raw_diff = TRUE, metric = scr_metric) |>
+  tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'var', values_to = 'raw_score') |>
+  dplyr::select(grpact, var, raw_score)
+
+floor_num <- allgrpscr_fun(trndat, floor_yr, floor_tv, cal = cal, raw = TRUE, metric = scr_metric) |>
+  dplyr::select(-Total) |>
+  tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'var', values_to = 'numeric_score') |>
+  dplyr::select(grpact, var, numeric_score)
+
+# calsens$floor_adj is rounded to an integer for reporting elsewhere (text,
+# tables), but each group's actual numeric score is computed internally
+# (allgrpscr_fun(), see the report repo's funcs.R) from the exact,
+# unrounded floor -- using the rounded value here would draw the
+# rescaling line slightly off of where the points actually fall.
+# calsens$ratio is unrounded, so the exact floor is recoverable from it;
+# floor_adj is kept alongside, for the on-plot label only
+floor_vals <- calsens |>
+  dplyr::filter(n_cal_yrs == 5, yr == floor_yr) |>
+  dplyr::transmute(
+    var = as.character(metric),
+    floor_exact = pmax(50, 50 + (1 - ratio) * 50),
+    floor_lbl = floor_adj
+  )
+
+floor_plotdat <- dplyr::left_join(floor_raw, floor_num, by = c('grpact', 'var')) |>
+  dplyr::left_join(floor_vals, by = 'var') |>
+  dplyr::mutate(var = factor(var, levels = metvars))
+
+floor_panels <- purrr::map(metvars, make_floor_panel, plotdat = floor_plotdat, ex_grpact = ex_grpact)
+
+# shared axis titles redundant across a 1 x 3 row: "Numeric score" only on
+# the left panel, "Raw score" only on the middle panel
+floor_panels[[2]] <- floor_panels[[2]] + labs(y = NULL)
+floor_panels[[3]] <- floor_panels[[3]] + labs(y = NULL)
+floor_panels[[1]] <- floor_panels[[1]] + labs(x = NULL)
+floor_panels[[3]] <- floor_panels[[3]] + labs(x = NULL)
+
+p4 <- wrap_plots(floor_panels, ncol = 3)
+
+png(here('figs/scorefloor.png'), width = 8.5, height = 3.75, units = 'in', res = 300)
+print(p4)
+dev.off()

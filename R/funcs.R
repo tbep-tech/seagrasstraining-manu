@@ -338,6 +338,72 @@ make_scoredev_panel <- function(summdat, alldat, m, typ, varlab, ylim = NULL) {
   plot
 }
 
+# one raw-to-numeric score rescaling panel for a single metric in a single
+# year: one point per group, showing how the floor-to-100 linear rescaling
+# (@eq-flr in the manuscript) maps each group's raw score (lower = better)
+# to its numeric score. The gray sloped line anchors the group with the
+# smallest raw score to 100 and the group with the largest to that
+# year/metric's calibrated floor (red dashed line); the solid gray
+# horizontal line at 50 is the uncalibrated default floor, shown for
+# comparison against the (possibly raised) calibrated one. ex_grpact
+# highlights one focal group (dotted drop-lines + label showing its raw
+# and numeric score) so the mechanism reads concretely rather than as an
+# abstract scatter. Separate panels combined with patchwork rather than
+# facet_wrap since raw score units differ by metric (ordinal category
+# positions, cm, percent difference)
+make_floor_panel <- function(plotdat, m, ex_grpact) {
+
+  datm <- plotdat |>
+    dplyr::filter(var == m) |>
+    dplyr::mutate(is_example = grpact == ex_grpact)
+
+  rng <- datm |>
+    dplyr::summarise(
+      x_lo = min(raw_score), x_hi = max(raw_score),
+      floor_exact = dplyr::first(floor_exact),
+      floor_lbl = dplyr::first(floor_lbl)
+    )
+
+  ex_dat <- datm |> dplyr::filter(is_example)
+
+  ggplot(datm, aes(x = raw_score, y = numeric_score)) +
+    geom_hline(yintercept = 50, color = 'gray50', linewidth = 0.5) +
+    geom_hline(
+      data = rng, aes(yintercept = floor_exact),
+      inherit.aes = FALSE, color = '#d73027', linetype = 'dashed', linewidth = 0.5
+    ) +
+    geom_segment(
+      data = rng, aes(x = x_lo, xend = x_hi, y = 100, yend = floor_exact),
+      inherit.aes = FALSE, color = 'gray50', linewidth = 0.8
+    ) +
+    geom_segment(
+      data = ex_dat, aes(x = raw_score, xend = raw_score, y = numeric_score, yend = -Inf),
+      color = '#2166ac', linetype = 'dotted', linewidth = 0.6
+    ) +
+    geom_segment(
+      data = ex_dat, aes(x = -Inf, xend = raw_score, y = numeric_score, yend = numeric_score),
+      color = '#2166ac', linetype = 'dotted', linewidth = 0.6
+    ) +
+    geom_point(data = datm |> dplyr::filter(!is_example), color = 'gray60', size = 2.5, alpha = 0.8) +
+    geom_point(data = ex_dat, color = '#2166ac', size = 3.5) +
+    geom_label(
+      data = ex_dat,
+      aes(label = paste0('raw = ', round(raw_score, 2), '\nscore = ', round(numeric_score, 1))),
+      hjust = -0.1, size = 2.8, color = '#2166ac', fill = 'white',
+      linewidth = 0.3, label.padding = grid::unit(0.2, 'lines')
+    ) +
+    geom_text(
+      data = rng, aes(x = x_lo, y = floor_exact, label = paste0('floor = ', floor_lbl)),
+      inherit.aes = FALSE, hjust = 0, vjust = -0.5, size = 2.8, color = '#d73027'
+    ) +
+    scale_x_continuous(expand = expansion(mult = c(0.05, 0.35))) +
+    scale_y_continuous(breaks = seq(50, 100, 10), limits = c(45, 100)) +
+    labs(x = 'Raw metric deviation', y = 'Numeric score', title = m) +
+    theme_minimal(base_size = 11) +
+    theme(panel.grid.minor = element_blank())
+
+}
+
 # table-building helpers ------------------------------------------------------
 
 # extracts the short group code from a grpact string (e.g. "2021: TBW (RR
