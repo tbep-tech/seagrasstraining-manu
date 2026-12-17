@@ -1,3 +1,4 @@
+library(seagrade)
 library(tidyverse)
 library(here)
 library(patchwork)
@@ -176,13 +177,8 @@ dev.off()
 # not a trend model -- every group that participated counts, including the
 # anonymous "NA (UT)" entries, matching R/tabs.R's trainsumtab. computed
 # directly from trndat (not from allyrscrs/rawdiffscrs, which already
-# exclude those anonymous entries) via the report repo's own scoring
-# functions, same as tabs.R's trainsumtab section
-
-funcsurl <- 'https://raw.githubusercontent.com/tbep-tech/seagrasstransect-training-reports/main/R/funcs.R'
-funcsfl <- paste(tempdir(), 'funcs.R', sep = '/')
-download.file(funcsurl, destfile = funcsfl, quiet = TRUE)
-source(funcsfl)
+# exclude those anonymous entries) with the seagrade scoring functions,
+# same as tabs.R's trainsumtab section
 
 load(file = here('data/trndat.rda'))
 
@@ -191,18 +187,18 @@ metvars <- c('Abundance', 'Blade Length', 'Short Shoot Density')
 scr_metric <- c(Abundance = 'abs', `Blade Length` = 'abs', `Short Shoot Density` = 'pct')
 varlabs <- c(Abundance = 'Abundance', `Blade Length` = 'Blade length', `Short Shoot Density` = 'Short shoot density')
 
-cal <- calibrate_scr_fun(trndat, metric = scr_metric)
+cal <- anlz_calibrate(trndat, metric = scr_metric)
 
 scoredevdat <- purrr::map(yrs, function(yr) {
 
-  tv <- truvar_fun(trndat, yr)
+  tv <- anlz_truvar(trndat, yr)
 
-  scr <- allgrpscr_fun(trndat, yr, tv, cal = cal, raw = TRUE, metric = scr_metric) |>
+  scr <- anlz_allgrpscr(trndat, yr, tv, cal = cal, raw = TRUE, metric = scr_metric) |>
     dplyr::select(-Total) |>
     tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'var', values_to = 'val') |>
     dplyr::mutate(type = 'Score')
 
-  dev <- allgrpscr_fun(trndat, yr, tv, raw_diff = TRUE, metric = scr_metric) |>
+  dev <- anlz_allgrpscr(trndat, yr, tv, raw_diff = TRUE, metric = scr_metric) |>
     tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'var', values_to = 'val') |>
     dplyr::mutate(type = 'Raw deviation')
 
@@ -252,7 +248,7 @@ print(p3)
 dev.off()
 
 # score floor / rescaling demonstration figure ------------------------------
-# same example year/group as Figure 6 of the report repo's docs/scoring.qmd
+# same example year/group as the score floor figure in the seagrade worked example vignette
 # (2025, group "C"), highlighted here with connecting drop-lines and a
 # label box so the mechanism reads concretely for one focal group rather
 # than as an abstract scatter
@@ -260,28 +256,28 @@ dev.off()
 load(file = here('data/trndat.rda'))
 scr_metric <- c(Abundance = 'abs', `Blade Length` = 'abs', `Short Shoot Density` = 'pct')
 metvars <- c('Abundance', 'Blade Length', 'Short Shoot Density')
-cal <- calibrate_scr_fun(trndat, metric = scr_metric)
+cal <- anlz_calibrate(trndat, metric = scr_metric)
 
 floor_yr <- 2025
-floor_tv <- truvar_fun(trndat, floor_yr)
+floor_tv <- anlz_truvar(trndat, floor_yr)
 
 ex_grpact <- trndat |>
   dplyr::filter(yr == floor_yr, grp == 'C') |>
   dplyr::pull(grpact) |>
   unique()
 
-floor_raw <- allgrpscr_fun(trndat, floor_yr, floor_tv, raw_diff = TRUE, metric = scr_metric) |>
+floor_raw <- anlz_allgrpscr(trndat, floor_yr, floor_tv, raw_diff = TRUE, metric = scr_metric) |>
   tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'var', values_to = 'raw_score') |>
   dplyr::select(grpact, var, raw_score)
 
-floor_num <- allgrpscr_fun(trndat, floor_yr, floor_tv, cal = cal, raw = TRUE, metric = scr_metric) |>
+floor_num <- anlz_allgrpscr(trndat, floor_yr, floor_tv, cal = cal, raw = TRUE, metric = scr_metric) |>
   dplyr::select(-Total) |>
   tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'var', values_to = 'numeric_score') |>
   dplyr::select(grpact, var, numeric_score)
 
 # calsens$floor_adj is rounded to an integer for reporting elsewhere (text,
 # tables), but each group's actual numeric score is computed internally
-# (allgrpscr_fun(), see the report repo's funcs.R) from the exact,
+# (seagrade::anlz_allgrpscr()) from the exact,
 # unrounded floor -- using the rounded value here would draw the
 # rescaling line slightly off of where the points actually fall.
 # calsens$ratio is unrounded, so the exact floor is recoverable from it;

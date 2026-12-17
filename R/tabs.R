@@ -1,3 +1,4 @@
+library(seagrade)
 library(tidyverse)
 library(here)
 library(flextable)
@@ -140,11 +141,6 @@ save(slopetab, file = here('tabs/slopetab.RData'), compress = 'xz')
 # label text) is what keeps those two blocks apart during assembly, same
 # reasoning as the per-year summary rows below
 
-funcsurl <- 'https://raw.githubusercontent.com/tbep-tech/seagrasstransect-training-reports/main/R/funcs.R'
-funcsfl <- paste(tempdir(), 'funcs.R', sep = '/')
-download.file(funcsurl, destfile = funcsfl, quiet = TRUE)
-source(funcsfl)
-
 load(file = here('data/trndat.rda'))
 
 yrs <- sort(unique(trndat$yr))
@@ -153,19 +149,19 @@ scr_metric <- c(Abundance = 'abs', `Blade Length` = 'abs', `Short Shoot Density`
 
 # fixed historical baseline, built once from the full dataset (same as
 # production use)
-cal <- calibrate_scr_fun(trndat, metric = scr_metric)
+cal <- anlz_calibrate(trndat, metric = scr_metric)
 
 # per-year summary, kept long with a 'type' column distinguishing the four
 # row categories: number of groups, metric scores and raw (pre-
 # calibration) deviations (both averaged across groups, with (min, max) in
 # one cell -- deviations are summarized in absolute terms since the raw
 # differences are signed, scores are not since they're already a bounded
-# 0-100 scale), and how many Sites each consensus species (truespp_fun(),
+# 0-100 scale), and how many Sites each consensus species (anlz_truespp(),
 # >= 2 groups reporting) was found at
 yrsumm <- purrr::map(yrs, function(yr) {
 
   yrdat <- trndat |> dplyr::filter(yr == !!yr)
-  tv <- truvar_fun(trndat, yr)
+  tv <- anlz_truvar(trndat, yr)
 
   n_groups <- yrdat |>
     validgrp() |>
@@ -173,19 +169,19 @@ yrsumm <- purrr::map(yrs, function(yr) {
     unique() |>
     length()
 
-  scrsumm <- allgrpscr_fun(trndat, yr, tv, cal = cal, raw = TRUE, metric = scr_metric) |>
+  scrsumm <- anlz_allgrpscr(trndat, yr, tv, cal = cal, raw = TRUE, metric = scr_metric) |>
     validgrp() |>
     tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'Species', values_to = 'val') |>
     dplyr::summarise(val = fmtavgrng(val, 0, show_max = FALSE), .by = 'Species') |>
     dplyr::mutate(type = 'score')
 
-  devsumm <- allgrpscr_fun(trndat, yr, tv, raw_diff = TRUE, metric = scr_metric) |>
+  devsumm <- anlz_allgrpscr(trndat, yr, tv, raw_diff = TRUE, metric = scr_metric) |>
     validgrp() |>
     tidyr::pivot_longer(dplyr::all_of(metvars), names_to = 'Species', values_to = 'val') |>
     dplyr::summarise(val = fmtavgrng(abs(val), 1), .by = 'Species') |>
     dplyr::mutate(type = 'deviation')
 
-  truespp <- truespp_fun(trndat, yr)
+  truespp <- anlz_truespp(trndat, yr)
   sppcnt <- truespp |>
     dplyr::count(Species, name = 'val') |>
     dplyr::mutate(val = as.character(val), type = 'species')
@@ -209,7 +205,7 @@ yrgrpcnts <- yrsumm |>
 save(yrgrpcnts, file = here('data/yrgrpcnts.RData'), compress = 'xz')
 
 # macroalgae species codes share these prefixes (same convention used in
-# the scoring repo's docs, see 'non' in docs/scoring.qmd), anything else is
+# the seagrade vignettes, see 'non' in vignettes/scoring.qmd), anything else is
 # SAV -- SAV listed first, each block alphabetical within itself
 non <- '^AA|^DA|^DB|^DG|^DR|^CYAN'
 

@@ -1,4 +1,4 @@
-library(tbeptools)
+library(seagrade)
 library(tidyverse)
 library(here)
 library(lme4)
@@ -7,45 +7,33 @@ library(glmmTMB)
 
 source(here('R/funcs.R'))
 
-# all training data from report card repo --------------------------------
+# all training data from seagrade ----------------------------------------
+# seagrade has the training data and the scoring functions (anlz_truvar(),
+# anlz_allgrpscr(), anlz_calibrate(), anlz_allyrscr(), etc.) used here and in
+# R/figs.R and R/tabs.R. A copy of the data is saved in this repo to keep a
+# record of what was used for the manuscript, since the package data are
+# updated after each training
 
-dataurl <- 'https://github.com/tbep-tech/seagrasstransect-training-reports/raw/refs/heads/main/data/trndat.rda'
-fl <- paste(tempdir(), basename(dataurl), sep = "/")
-utils::download.file(dataurl, destfile = fl, quiet = TRUE)
-load(file = fl)
+trndat <- seagrade::trndat
 save(trndat, file = here('data/trndat.rda'), compress = 'xz')
-
-# the report repo's own scoring functions (truvar_fun(), allgrpscr_fun(),
-# calibrate_scr_fun(), allyrscr_fun(), etc.) -- sourced early since
-# everything below needs them
-funcsurl <- 'https://raw.githubusercontent.com/tbep-tech/seagrasstransect-training-reports/main/R/funcs.R'
-funcsfl <- paste(tempdir(), 'funcs.R', sep = '/')
-download.file(funcsurl, destfile = funcsfl, quiet = TRUE)
-source(funcsfl)
 
 yrs <- sort(unique(trndat$yr))
 scr_metric <- c(Abundance = 'abs', `Blade Length` = 'abs', `Short Shoot Density` = 'pct')
 
 # fixed historical baseline, built once from the full dataset (same as
 # production use)
-cal <- calibrate_scr_fun(trndat, metric = scr_metric)
+cal <- anlz_calibrate(trndat, metric = scr_metric)
 
-# all score data, computed locally rather than downloaded -----------------
-# the report repo's own allyrscr_fun() is reused here directly, but with
-# usemon = FALSE. Its default (usemon = TRUE, used when the report repo
-# builds its own app/data/allyrscrs.RData) filters groups against
-# tbeptools::trnlns$MonAgency, a code list for the *separate*, ongoing
-# transect monitoring program (not this training event) -- it's missing
-# "TBW" (this training's actual code for Tampa Bay Watch, every year
-# 2020-2026) and has no entry for one-off participants like "USF" (2020)
-# or "SWK" (2026), so usemon = TRUE silently drops those groups' data from
-# every trend model, slope table, and figure built on top of it. The only
-# other post-hoc filter allyrscr_fun() applies (na.rm = TRUE, its default)
-# drops the literal grp == 'NA' placeholder for rows with no recorded
-# affiliation, which is kept here since that's not a real participating
-# group
+# all score data ----------------------------------------------------------
+# anlz_allyrscr() is used with usemon = FALSE to keep every group that
+# participated. The default (usemon = TRUE, used for the report card
+# dashboard) returns only agencies that conduct the separate, annual transect
+# monitoring (seagrade::trnagency), which drops one-off participants like
+# "USF" (2020). The default na.rm = TRUE is kept, which drops the literal
+# grp == 'NA' placeholder for rows with no recorded affiliation since that is
+# not a real participating group
 
-allyrscrs <- allyrscr_fun(trndat, usemon = FALSE, cal = cal, metric = scr_metric) |>
+allyrscrs <- anlz_allyrscr(trndat, usemon = FALSE, cal = cal, metric = scr_metric) |>
   mutate(grp = dplyr::recode(grp, TBW = 'TBWI'))
 save(allyrscrs, file = here('data/allyrscrs.Rdata'), compress = 'xz')
 
@@ -241,8 +229,8 @@ rawdiffscrs <- tibble(yr = yrs) |>
   group_nest(yr) |>
   mutate(
     data = purrr::map(yr, function(x){
-      truvar <- truvar_fun(trndat, x)
-      allgrpscr_fun(trndat, x, truvar, spp_diff = T)
+      truvar <- anlz_truvar(trndat, x)
+      anlz_allgrpscr(trndat, x, truvar, spp_diff = T)
     })
   ) |>
   unnest('data') |>
@@ -257,7 +245,7 @@ save(rawdiffscrs, file = here('data/rawdiffscrs.RData'), compress = 'xz')
 # rawdiffscrs holds the Step 6 per-species weighted-mean deviations
 # (devval), so species differences are collapsed first by averaging their
 # absolute values within each group x year x metric -- the same Step 7
-# collapse allgrpscr_fun(raw_diff = TRUE) performs, and the same one used
+# collapse anlz_allgrpscr(raw_diff = TRUE) performs, and the same one used
 # for the scoredevtime figure's "Raw deviation" panels above -- leaving
 # one row per group x year x metric.
 #
@@ -369,7 +357,7 @@ save(kendalltests, file = here('data/kendalltests.RData'), compress = 'xz')
 # run_loo_grp() in R/funcs.R for the mechanics and rationale
 
 # a dropped Site/group can occasionally remove all data for one of the
-# metrics entirely, which errors inside allgrpscr_fun -- skip that
+# metrics entirely, which errors inside anlz_allgrpscr -- skip that
 # iteration rather than fail the whole run
 devfun_safe <- purrr::possibly(function(sub, yr) devfun(sub, yr, scr_metric), otherwise = NULL)
 scrfun_safe <- purrr::possibly(function(sub, yr) scrfun(sub, yr, cal, scr_metric), otherwise = NULL)
@@ -422,7 +410,7 @@ save(leaveoneoutcors, file = here('data/leaveoneoutcors.RData'), compress = 'xz'
 # one floor per metric x year, for each candidate calibration window length
 calsens <- purrr::map(c(2, 3, 4, 5, 6), function(n_cal_yrs) {
 
-  calsub <- calibrate_scr_fun(trndat, metric = scr_metric, n_cal_yrs = n_cal_yrs)
+  calsub <- anlz_calibrate(trndat, metric = scr_metric, n_cal_yrs = n_cal_yrs)
 
   cal_lkp <- tibble::tibble(
     metric  = spvars,
@@ -431,8 +419,8 @@ calsens <- purrr::map(c(2, 3, 4, 5, 6), function(n_cal_yrs) {
   )
 
   purrr::map(yrs, function(yr) {
-    tv <- truvar_fun(trndat, yr)
-    allgrpscr_fun(trndat, yr, tv, raw_diff = TRUE, metric = scr_metric) |>
+    tv <- anlz_truvar(trndat, yr)
+    anlz_allgrpscr(trndat, yr, tv, raw_diff = TRUE, metric = scr_metric) |>
       dplyr::summarize(dplyr::across(Abundance:`Short Shoot Density`,
                                       ~ sd(.x, na.rm = TRUE))) |>
       dplyr::mutate(yr = yr)
@@ -454,7 +442,7 @@ calsens <- purrr::map(c(2, 3, 4, 5, 6), function(n_cal_yrs) {
 # every candidate n_cal_yrs, so window length is a within-unit factor,
 # with (1 | yr) and (1 | metric) absorbing year- and metric-level baseline
 # differences. floor_adj is on the same 50-100 scale for all three metrics
-# (see calibrate_scr_fun()), so no need for separate per-metric models here.
+# (see anlz_calibrate()), so no need for separate per-metric models here.
 calsensmod <- lmer(floor_adj ~ factor(n_cal_yrs) + (1 | yr) + (1 | metric), data = calsens)
 
 # omnibus F-test for the n_cal_yrs factor as a whole (not just pairwise

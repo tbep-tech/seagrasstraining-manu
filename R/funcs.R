@@ -2,8 +2,8 @@
 
 # raw (pre-calibration) deviation scoring function for one Site/group subset
 devfun <- function(sub, yr, scr_metric) {
-  tv <- truvar_fun(sub, yr)
-  allgrpscr_fun(sub, yr, tv, raw_diff = TRUE, metric = scr_metric)
+  tv <- anlz_truvar(sub, yr)
+  anlz_allgrpscr(sub, yr, tv, raw_diff = TRUE, metric = scr_metric)
 }
 
 # calibrated (0-100) scoring function for one Site/group subset, using a
@@ -11,8 +11,8 @@ devfun <- function(sub, yr, scr_metric) {
 # rebuilt per Site/group dropped, since cal is meant to stay fixed
 # regardless of which Sites/groups a given focal year's own data has
 scrfun <- function(sub, yr, cal, scr_metric) {
-  tv <- truvar_fun(sub, yr)
-  allgrpscr_fun(sub, yr, tv, cal = cal, raw = TRUE, metric = scr_metric)
+  tv <- anlz_truvar(sub, yr)
+  anlz_allgrpscr(sub, yr, tv, cal = cal, raw = TRUE, metric = scr_metric)
 }
 
 # runs the leave-one-Site-out loop for a given scoring function, returning
@@ -62,7 +62,7 @@ run_loo <- function(trndat, yrs, scorefun_safe, varnames) {
 
 # same as run_loo() above, but drops one Group's data entirely each
 # iteration instead of one Site. a dropped group isn't scored itself (it has
-# no data left in sub), but truvar_fun()/truespp_fun() inside devfun/scrfun
+# no data left in sub), but anlz_truvar()/anlz_truespp() inside devfun/scrfun
 # rebuild the cross-group consensus from the remaining groups each time, so
 # every other group's consensus-dependent score can shift. the left_join +
 # !is.na(loo) filter already used downstream naturally drops the removed
@@ -425,10 +425,9 @@ extract_grp <- function(grpact) {
 # for tracking a group's identity across years, where an anonymous entry
 # can't be meaningfully attributed to the same group from one year to the
 # next -- see trendgrps in R/dat_proc.R for that separate exclusion).
-# this also does NOT filter against tbeptools::trnlns$MonAgency: that list
-# is for the separate, ongoing transect monitoring program, not this
-# training event, and has no entry at all for several real training
-# groups (e.g. one-off participants like "USF" or "SWK")
+# this also does NOT filter against seagrade::trnagency. That list is for
+# the separate, ongoing transect monitoring program, not this training
+# event, and has no entry for one-off participants like "USF"
 validgrp <- function(dat) {
   dat |>
     dplyr::mutate(grp = extract_grp(grpact))
